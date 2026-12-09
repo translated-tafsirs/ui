@@ -39,6 +39,18 @@ export default function Home() {
             Every ayah and tafsir passage names its source. Nothing here is written or
             paraphrased by AI — it is translated, and labelled, from named texts.
           </p>
+
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-6 text-xs">
+            <Link href="/notes" className="underline underline-offset-2 text-muted-foreground">
+              My notes
+            </Link>
+            <Link href="/reviewer" className="underline underline-offset-2 text-muted-foreground">
+              View as reviewer (demo)
+            </Link>
+            <Link href="/about" className="underline underline-offset-2 text-muted-foreground">
+              About the translations
+            </Link>
+          </div>
         </div>
       </div>
     </main>
