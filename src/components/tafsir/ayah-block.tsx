@@ -19,8 +19,8 @@ export function AyahBlock({ ayah, current = false }: { ayah: Ayah; current?: boo
           {ayah.translationPlaceholder}
         </p>
 
-        <div className="mt-3 border-s-[3px] ps-2.5 border-[var(--lapis)]">
-          <p className="font-sans text-xs font-semibold text-[var(--lapis)]">
+        <div className="mt-3 border-s-[3px] ps-2.5 border-[var(--forest)]">
+          <p className="font-sans text-xs font-semibold text-[var(--forest)]">
             Tafsir {ayah.scholar} · English
           </p>
         </div>
@@ -32,10 +32,10 @@ export function AyahBlock({ ayah, current = false }: { ayah: Ayah; current?: boo
 
         <div className="flex flex-wrap items-center gap-3 mt-3 text-sm">
           <TrustStamp reviewed={ayah.reviewed} />
-          <a className="text-[var(--lapis)] underline underline-offset-2 cursor-pointer">
+          <a className="text-[var(--forest)] underline underline-offset-2 cursor-pointer">
             How this was translated
           </a>
-          <a className="text-[var(--lapis)] underline underline-offset-2 cursor-pointer">
+          <a className="text-[var(--forest)] underline underline-offset-2 cursor-pointer">
             Suggest a fix
           </a>
         </div>

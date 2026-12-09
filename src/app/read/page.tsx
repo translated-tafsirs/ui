@@ -31,7 +31,7 @@ export default function Read() {
         {/* S2: section index — laptop only, becomes a sheet on mobile (not wired in this prototype) */}
         <nav className="hidden lg:block border-e border-border p-4 text-sm">
           <p className="text-xs font-semibold text-muted-foreground mb-2">AL-FATIHA</p>
-          <a className="flex justify-between py-1.5 px-2 bg-[var(--saffron)] rounded-[var(--radius)]">
+          <a className="flex justify-between py-1.5 px-2 border-s-2 border-[var(--ochre-fill)] text-foreground">
             {title} <span className="text-muted-foreground">1–7</span>
           </a>
           <p className="text-xs font-semibold text-muted-foreground mt-4 mb-2">AL-BAQARAH</p>

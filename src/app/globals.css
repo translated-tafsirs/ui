@@ -1,17 +1,23 @@
 @import "tailwindcss";
 
-/* Translated Tafsirs tokens — Illuminated margin (D57-D58, D74). Source of truth: /design/tokens.css in the project. */
+/* Translated Tafsirs tokens — Illuminated margin, palette v3 (D80-D81, 9 Dec).
+   v3 swaps the flat lapis/saffron blocks for a muted, textured earth palette
+   drawn from Hammad's Pinterest board: parchment grain, forest green, gold
+   LINEWORK (not fill), terracotta. Source of truth: /design/tokens.css. */
 :root {
-  --paper: #F4EFE4;
-  --paper-raised: #FBF8F1;
-  --ink: #1E1B16;
-  --ink-muted: #5A5348;
-  --rule: #CFC6B4;
-  --input-border: #8A7F6C; /* 3.43:1, passes WCAG 1.4.11; --rule is decorative only */
-  --lapis: #1F3FA6;
-  --saffron: #E8A317;
-  --green: #1F4A3A;
-  --madder: #9A3324;
+  --paper: #F3EDE1;
+  --paper-raised: #F9F4EA;
+  --ink: #211C16;
+  --ink-muted: #5C5346;
+  --rule: #D8CEBB;
+  --input-border: #8C8169; /* checked for 3:1 on paper */
+  --forest: #2F4A3E;       /* primary: structure, links, linework */
+  --forest-deep: #1C2E26;  /* dark ground for inverted panels (opener band) */
+  --ochre-text: #7C5E14;   /* ochre at a weight that passes 4.5:1 text contrast on paper */
+  --ochre-fill: #B9872F;   /* brighter ochre, fill/foil only — always paired with ink or paper text */
+  --terracotta: #9A4B2E;   /* not-yet-reviewed, warmth accent, used sparingly */
+  --green: #2F4A3E;         /* reviewed = --forest */
+  --madder: #9A4B2E;        /* not reviewed = --terracotta */
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -19,19 +25,19 @@
   --card-foreground: var(--ink);
   --popover: var(--paper-raised);
   --popover-foreground: var(--ink);
-  --primary: var(--lapis);
+  --primary: var(--forest);
   --primary-foreground: var(--paper);
-  --secondary: #E8E1D2;
+  --secondary: #E7DFCE;
   --secondary-foreground: var(--ink);
-  --muted: #E8E1D2;
+  --muted: #E7DFCE;
   --muted-foreground: var(--ink-muted);
-  --accent: var(--saffron);
+  --accent: var(--ochre-fill);
   --accent-foreground: var(--ink);
-  --destructive: var(--madder);
+  --destructive: var(--terracotta);
   --destructive-foreground: var(--paper);
   --border: var(--rule);
   --input: var(--input-border);
-  --ring: var(--lapis);
+  --ring: var(--forest);
   --radius: 0.125rem; /* near-square, no pills — anti-generic rule from D43/D50 */
 
   --font-tafsir-latn: "Literata", Georgia, serif;
@@ -75,13 +81,28 @@ body {
   font-family: var(--font-ui);
 }
 
+/* Paper grain (v3): a very faint noise texture so paper reads as textured, not a flat
+   colour field, per Hammad's Pinterest board. Applied as a fixed overlay, pointer-events none. */
+.paper-grain {
+  position: relative;
+}
+.paper-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 /* Per-script reading styles (D47, D52): set lang on each text block, never force LTR onto RTL content (D72) */
 .tafsir { font-family: var(--font-tafsir-latn); font-size: 1.0625rem; line-height: 1.7; max-width: 62ch; }
 .tafsir:lang(ar) { font-family: var(--font-tafsir-arab); font-size: 1.33rem; line-height: 1.9; direction: rtl; text-align: right; }
 .tafsir:lang(zh) { font-family: var(--font-tafsir-hans); line-height: 1.8; max-width: 36em; font-style: normal; letter-spacing: 0; }
 .tafsir:lang(bn) { font-family: var(--font-tafsir-beng); line-height: 1.8; }
 
-:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

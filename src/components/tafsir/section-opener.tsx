@@ -1,20 +1,26 @@
-// The eight-point star band that opens each section (D58). Pure SVG, no text — never needs translating.
+// The section-opener band (D58, revised v3 D80-D81): a dark forest ground with
+// thin gold linework — foil-like, not a flat tiled fill — plus a soft grain.
+// Replaces the solid lapis/saffron star-tile pattern.
 export function SectionOpener({ className = "" }: { className?: string }) {
   return (
-    <svg className={`w-full h-10 lg:h-14 ${className}`} preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <pattern id="star-band" width="40" height="40" patternUnits="userSpaceOnUse">
-          <g stroke="var(--lapis)" strokeWidth="1.5" fill="none">
-            <rect x="8" y="8" width="24" height="24" />
-            <rect x="8" y="8" width="24" height="24" transform="rotate(45 20 20)" />
-          </g>
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#star-band)" />
-      <g transform="translate(30,2)">
-        <rect x="8" y="8" width="24" height="24" fill="var(--saffron)" stroke="var(--lapis)" strokeWidth="1.5" />
-        <rect x="8" y="8" width="24" height="24" fill="var(--saffron)" stroke="var(--lapis)" strokeWidth="1.5" transform="rotate(45 20 20)" />
-      </g>
-    </svg>
+    <div className={`relative w-full h-12 lg:h-16 overflow-hidden paper-grain ${className}`} style={{ background: "var(--forest-deep)" }}>
+      <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <pattern id="hairline" width="56" height="56" patternUnits="userSpaceOnUse">
+            <g stroke="var(--ochre-fill)" strokeWidth="0.75" fill="none" opacity="0.55">
+              <rect x="12" y="12" width="32" height="32" />
+              <rect x="12" y="12" width="32" height="32" transform="rotate(45 28 28)" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#hairline)" />
+      </svg>
+      <svg viewBox="0 0 56 56" className="absolute top-1/2 start-8 -translate-y-1/2 w-9 h-9 lg:w-12 lg:h-12" aria-hidden="true">
+        <g stroke="var(--ochre-fill)" strokeWidth="1" fill="none">
+          <rect x="12" y="12" width="32" height="32" />
+          <rect x="12" y="12" width="32" height="32" transform="rotate(45 28 28)" />
+        </g>
+      </svg>
+    </div>
   )
 }

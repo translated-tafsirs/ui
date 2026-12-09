@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         "--font-mono": "var(--font-geist-mono), ui-monospace, monospace",
       }}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col paper-grain">{children}</body>
     </html>
   );
 }

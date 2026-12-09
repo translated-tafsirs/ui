@@ -38,7 +38,7 @@ export function NoteMargin({ refs }: { refs: string[] }) {
       {refs.map((ref) => (
         <div key={ref} className="relative mb-3.5 ps-2">
           <span
-            className="absolute -start-[1.05rem] top-3.5 w-2.5 h-2.5 bg-[var(--saffron)] rotate-45"
+            className="absolute -start-[1.05rem] top-3.5 w-2.5 h-2.5 border-[1.5px] border-[var(--ochre-fill)] rotate-45"
             aria-hidden="true"
           />
           {notes[ref] ? (
@@ -67,14 +67,14 @@ export function NoteMargin({ refs }: { refs: string[] }) {
                 setDraftRef(ref)
                 setDraft("")
               }}
-              className="w-full text-start border border-dashed border-input p-2.5 text-sm text-[var(--lapis)]"
+              className="w-full text-start border border-dashed border-input p-2.5 text-sm text-[var(--forest)]"
             >
               + Add a note to {ref}
             </button>
           )}
         </div>
       ))}
-      <a className="text-sm text-[var(--lapis)] underline underline-offset-2 cursor-pointer block mt-2">
+      <a className="text-sm text-[var(--forest)] underline underline-offset-2 cursor-pointer block mt-2">
         Review all notes in this section →
       </a>
     </aside>
