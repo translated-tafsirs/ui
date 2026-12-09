@@ -1,26 +1,88 @@
 @import "tailwindcss";
 
+/* Translated Tafsirs tokens — Illuminated margin (D57-D58, D74). Source of truth: /design/tokens.css in the project. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #F4EFE4;
+  --paper-raised: #FBF8F1;
+  --ink: #1E1B16;
+  --ink-muted: #5A5348;
+  --rule: #CFC6B4;
+  --input-border: #8A7F6C; /* 3.43:1, passes WCAG 1.4.11; --rule is decorative only */
+  --lapis: #1F3FA6;
+  --saffron: #E8A317;
+  --green: #1F4A3A;
+  --madder: #9A3324;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-raised);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--lapis);
+  --primary-foreground: var(--paper);
+  --secondary: #E8E1D2;
+  --secondary-foreground: var(--ink);
+  --muted: #E8E1D2;
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--saffron);
+  --accent-foreground: var(--ink);
+  --destructive: var(--madder);
+  --destructive-foreground: var(--paper);
+  --border: var(--rule);
+  --input: var(--input-border);
+  --ring: var(--lapis);
+  --radius: 0.125rem; /* near-square, no pills — anti-generic rule from D43/D50 */
+
+  --font-tafsir-latn: "Literata", Georgia, serif;
+  --font-tafsir-arab: "Noto Naskh Arabic", "Amiri", serif;
+  --font-tafsir-hans: "Noto Serif SC", "Songti SC", serif;
+  --font-tafsir-beng: "Noto Serif Bengali", serif;
+  --font-ui: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-ui);
+}
+
+/* Per-script reading styles (D47, D52): set lang on each text block, never force LTR onto RTL content (D72) */
+.tafsir { font-family: var(--font-tafsir-latn); font-size: 1.0625rem; line-height: 1.7; max-width: 62ch; }
+.tafsir:lang(ar) { font-family: var(--font-tafsir-arab); font-size: 1.33rem; line-height: 1.9; direction: rtl; text-align: right; }
+.tafsir:lang(zh) { font-family: var(--font-tafsir-hans); line-height: 1.8; max-width: 36em; font-style: normal; letter-spacing: 0; }
+.tafsir:lang(bn) { font-family: var(--font-tafsir-beng); line-height: 1.8; }
+
+:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
