@@ -1,21 +1,13 @@
-// The ayah medallion (v3, D80-D81): a hairline forest/ochre ring, never a solid
-// colour block. The current ayah gets a slightly heavier ochre ring, not a fill.
-export function Medallion({ label, current = false }: { label: string; current?: boolean }) {
+// Ayah medallion (D104): concentric rings with the ayah reference inside.
+export function Medallion({ label, size = 48 }: { label: string; size?: number }) {
   return (
-    <div className="relative w-10 h-10 lg:w-11 lg:h-11 shrink-0" aria-hidden="true">
-      <svg viewBox="0 0 40 40" className="absolute inset-0 w-full h-full">
-        <g
-          stroke={current ? "var(--ochre-fill)" : "var(--forest)"}
-          strokeWidth={current ? 1.5 : 1}
-          fill="none"
-        >
-          <rect x="8" y="8" width="24" height="24" />
-          <rect x="8" y="8" width="24" height="24" transform="rotate(45 20 20)" />
-        </g>
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} aria-hidden="true">
+      <svg viewBox="0 0 48 48" className="absolute inset-0" fill="none">
+        <circle cx="24" cy="24" r="22.5" stroke="var(--ochre-fill)" strokeWidth="1" />
+        <circle cx="24" cy="24" r="18.5" stroke="var(--ochre-fill)" strokeWidth="1" opacity="0.7" />
+        <circle cx="24" cy="24" r="14.5" stroke="var(--ochre-fill)" strokeWidth="1" opacity="0.45" />
       </svg>
-      <span className="relative z-10 flex items-center justify-center w-full h-full font-mono text-[10px] font-semibold text-foreground">
-        {label}
-      </span>
-    </div>
+      <span className="relative t-caption font-semibold text-foreground">{label}</span>
+    </span>
   )
 }

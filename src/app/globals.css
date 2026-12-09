@@ -1,109 +1,115 @@
 @import "tailwindcss";
 
-/* Translated Tafsirs tokens — Illuminated margin, palette v3 (D80-D81, 9 Dec).
-   v3 swaps the flat lapis/saffron blocks for a muted, textured earth palette
-   drawn from Hammad's Pinterest board: parchment grain, forest green, gold
-   LINEWORK (not fill), terracotta. Source of truth: /design/tokens.css. */
+/* Translated Tafsirs tokens. Mirrors the Figma variables (file AK76NrQwPcKzFxFYCSHiyw):
+   Color (semantic), Spacing 4-64, Radius 2/4/8/full. Palette v3, design iteration 1 (D107, D125). */
 :root {
   --paper: #F3EDE1;
   --paper-raised: #F9F4EA;
   --ink: #211C16;
   --ink-muted: #5C5346;
   --rule: #D8CEBB;
-  --input-border: #8C8169; /* checked for 3:1 on paper */
-  --forest: #2F4A3E;       /* primary: structure, links, linework */
-  --forest-deep: #1C2E26;  /* dark ground for inverted panels (opener band) */
-  --ochre-text: #7C5E14;   /* ochre at a weight that passes 4.5:1 text contrast on paper */
-  --ochre-fill: #B9872F;   /* brighter ochre, fill/foil only — always paired with ink or paper text */
-  --terracotta: #9A4B2E;   /* not-yet-reviewed, warmth accent, used sparingly */
-  --green: #2F4A3E;         /* reviewed = --forest */
-  --madder: #9A4B2E;        /* not reviewed = --terracotta */
+  --input-border: #8C8169;
+  --forest: #2F4A3E;
+  --forest-deep: #1C2E26;
+  --sage: #C9CDBE;
+  --ochre-text: #7C5E14;
+  --ochre-fill: #B9872F;
+  --terracotta: #9A4B2E;
+  --green: #2F4A3E;
+  --madder: #9A4B2E;
 
   --background: var(--paper);
   --foreground: var(--ink);
   --card: var(--paper-raised);
   --card-foreground: var(--ink);
   --popover: var(--paper-raised);
-  --popover-foreground: var(--ink);
   --primary: var(--forest);
   --primary-foreground: var(--paper);
   --secondary: #E7DFCE;
-  --secondary-foreground: var(--ink);
   --muted: #E7DFCE;
   --muted-foreground: var(--ink-muted);
   --accent: var(--ochre-fill);
-  --accent-foreground: var(--ink);
   --destructive: var(--terracotta);
-  --destructive-foreground: var(--paper);
   --border: var(--rule);
   --input: var(--input-border);
   --ring: var(--forest);
-  --radius: 0.125rem; /* near-square, no pills — anti-generic rule from D43/D50 */
 
   --font-tafsir-latn: "Literata", Georgia, serif;
-  --font-tafsir-arab: "Noto Naskh Arabic", "Amiri", serif;
+  --font-tafsir-arab: "Amiri", "Noto Naskh Arabic", serif;
+  --font-ayah-arab: "Amiri Quran", "Amiri", serif;
   --font-tafsir-hans: "Noto Serif SC", "Songti SC", serif;
   --font-tafsir-beng: "Noto Serif Bengali", serif;
-  --font-ui: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
+  --color-forest: var(--forest);
+  --color-forest-deep: var(--forest-deep);
+  --color-ochre: var(--ochre-text);
+  --color-ochre-fill: var(--ochre-fill);
+  --color-reviewed: var(--green);
+  --color-unreviewed: var(--madder);
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
   --font-sans: var(--font-ui);
-  --font-mono: var(--font-mono);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-ui);
-}
+body { background: var(--background); color: var(--foreground); font-family: var(--font-ui); }
 
-/* Paper grain (v3): a very faint noise texture so paper reads as textured, not a flat
-   colour field, per Hammad's Pinterest board. Applied as a fixed overlay, pointer-events none. */
-.paper-grain {
-  position: relative;
-}
+.paper-grain { position: relative; }
 .paper-grain::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.05;
-  mix-blend-mode: multiply;
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.05; mix-blend-mode: multiply; z-index: 0;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Per-script reading styles (D47, D52): set lang on each text block, never force LTR onto RTL content (D72) */
-.tafsir { font-family: var(--font-tafsir-latn); font-size: 1.0625rem; line-height: 1.7; max-width: 62ch; }
-.tafsir:lang(ar) { font-family: var(--font-tafsir-arab); font-size: 1.33rem; line-height: 1.9; direction: rtl; text-align: right; }
-.tafsir:lang(zh) { font-family: var(--font-tafsir-hans); line-height: 1.8; max-width: 36em; font-style: normal; letter-spacing: 0; }
-.tafsir:lang(bn) { font-family: var(--font-tafsir-beng); line-height: 1.8; }
+/* Text styles, one-to-one with the Figma text styles. No mono, no all-caps labels. */
+.t-display-xl { font-family: var(--font-tafsir-latn); font-weight: 600; font-size: clamp(2.25rem, 5vw, 3.5rem); line-height: 1.14; letter-spacing: -0.01em; }
+.t-display-l  { font-family: var(--font-tafsir-latn); font-weight: 600; font-size: clamp(1.75rem, 3.4vw, 2.25rem); line-height: 1.22; }
+.t-display-m  { font-family: var(--font-tafsir-latn); font-weight: 600; font-size: 1.625rem; line-height: 1.3; }
+.t-heading    { font-family: var(--font-tafsir-latn); font-weight: 600; font-size: 1.125rem; line-height: 1.45; }
+.t-body       { font-size: 0.875rem; line-height: 1.57; }
+.t-body-strong{ font-size: 0.875rem; line-height: 1.57; font-weight: 500; }
+.t-caption    { font-size: 0.75rem; line-height: 1.5; }
+.t-overline   { font-size: 0.8125rem; line-height: 1.4; font-weight: 600; letter-spacing: 0.015em; color: var(--ochre-text); }
+.t-ayah       { font-family: var(--font-ayah-arab); font-size: 1.875rem; line-height: 1.95; direction: rtl; }
+.t-ayah-l     { font-family: var(--font-ayah-arab); font-size: clamp(1.9rem, 3.4vw, 2.5rem); line-height: 2; direction: rtl; }
+.t-translation{ font-family: var(--font-tafsir-latn); font-style: italic; font-size: 1rem; line-height: 1.625; }
+.t-tafsir     { font-family: var(--font-tafsir-latn); font-size: 1.125rem; line-height: 1.67; }
+.t-tafsir:lang(ar) { font-family: var(--font-tafsir-arab); font-size: 1.375rem; line-height: 1.9; direction: rtl; text-align: right; }
+.t-tafsir:lang(zh) { font-family: var(--font-tafsir-hans); line-height: 1.9; font-style: normal; }
+.t-tafsir:lang(bn) { font-family: var(--font-tafsir-beng); font-size: 1.0625rem; line-height: 1.9; }
 
 :focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 
+/* Motion (D126): opacity, colour and transform only, one easing, no looping. */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.motion-rise { animation: rise 0.45s var(--ease) both; }
+.motion-fade { animation: fade-in 0.2s var(--ease) both; }
+.motion-slide { animation: slide-in 0.3s var(--ease) both; }
+.motion-toast { animation: toast-in 0.3s var(--ease) both; }
+.stagger > * { animation: rise 0.45s var(--ease) both; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; } .stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; } .stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(6) { animation-delay: 300ms; } .stagger > *:nth-child(7) { animation-delay: 360ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; animation-delay: 0ms !important; }
 }
