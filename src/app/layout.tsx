@@ -1,36 +1,29 @@
-import type { Metadata } from "next";
-import { Literata, IBM_Plex_Sans, IBM_Plex_Mono, Noto_Naskh_Arabic, Noto_Serif_SC, Noto_Serif_Bengali } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-
-// Fonts locked D74 (Illuminated margin, D57-D58).
-const literata = Literata({ variable: "--font-geist-sans", subsets: ["latin"], display: "swap" });
-const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", weight: ["400", "600"], subsets: ["latin"], display: "swap" });
-const plexMono = IBM_Plex_Mono({ variable: "--font-geist-mono", weight: ["500", "600"], subsets: ["latin"], display: "swap" });
-const notoNaskh = Noto_Naskh_Arabic({ variable: "--font-naskh", subsets: ["arabic"], display: "swap" });
-const notoSC = Noto_Serif_SC({ variable: "--font-sc", weight: ["400"], subsets: ["latin"], display: "swap" });
-const notoBengali = Noto_Serif_Bengali({ variable: "--font-bengali", subsets: ["bengali"], display: "swap" });
+import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Translated Tafsirs",
-  description: "Read original tafsir (classical Quran commentary) in your own language — prototype build",
+  title: { default: "Translated Tafsirs", template: "%s · Translated Tafsirs" },
+  description: "Classical tafsir in languages that have none yet. Translated from the scholar's Arabic by AI, checked by a person who speaks the language.",
 };
+export const viewport: Viewport = { themeColor: "#f3ede1" };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/** Fonts load from Google Fonts at runtime so the build needs no network. Swap to next/font if you prefer self-hosting. */
+const FONTS = "https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Noto+Sans+Arabic:wght@400;500&family=Noto+Serif+JP:wght@400;600&family=Noto+Serif+SC:wght@400;600&display=swap";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${literata.variable} ${plexSans.variable} ${plexMono.variable} ${notoNaskh.variable} ${notoSC.variable} ${notoBengali.variable} h-full antialiased`}
-      style={{
-        // @ts-expect-error -- css custom properties
-        "--font-tafsir-latn": "var(--font-geist-sans), Georgia, serif",
-        "--font-tafsir-arab": "var(--font-naskh), serif",
-        "--font-tafsir-hans": "var(--font-sc), serif",
-        "--font-tafsir-beng": "var(--font-bengali), serif",
-        "--font-ui": "var(--font-plex-sans), system-ui, sans-serif",
-        "--font-mono": "var(--font-geist-mono), ui-monospace, monospace",
-      }}
-    >
-      <body className="min-h-full flex flex-col paper-grain">{children}</body>
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={FONTS} />
+      </head>
+      <body>
+        <a href="#main" className="skip">Skip to content</a>
+        {children}
+        <Footer />
+      </body>
     </html>
   );
 }

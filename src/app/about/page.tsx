@@ -1,58 +1,28 @@
-import Link from "next/link"
-import { ChevronLeft } from "lucide-react"
-
-// S12: About the translations. Judges will look for this on the Quran track —
-// it's where "guards against mistakes" gets answered directly, not implied.
+import Link from "next/link";
+import Shell from "@/components/Shell";
+import { TRUST } from "@/lib/trust-copy";
+export const metadata = { title: "About" };
 export default function About() {
   return (
-    <main className="flex-1 flex flex-col">
-      <header className="h-14 border-b border-border flex items-center gap-3 px-4">
-        <Link href="/" aria-label="Back to home" className="shrink-0">
-          <ChevronLeft size={20} />
-        </Link>
-        <h1 className="tafsir font-semibold text-sm">About the translations</h1>
-      </header>
-
-      <div className="flex-1 px-4 py-8 max-w-2xl mx-auto w-full space-y-8 text-sm leading-relaxed">
-        <section>
-          <h2 className="tafsir text-base font-semibold mb-2">What the AI does</h2>
-          <p>
-            AI translates a scholar&apos;s sentences of tafsir from Arabic into the reader&apos;s
-            language. It never writes, paraphrases, or summarises the Qur&apos;an itself — every
-            ayah shown is the original Arabic plus a named, published translation.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="tafsir text-base font-semibold mb-2">What it never does</h2>
-          <ul className="list-disc ps-5 space-y-1">
-            <li>Never invents or paraphrases Qur&apos;anic text.</li>
-            <li>Never presents a translation as reviewed until a named person has reviewed it.</li>
-            <li>Never hides whether a change was made by a person or with AI&apos;s help.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 className="tafsir text-base font-semibold mb-2">How review works</h2>
-          <p>
-            Anyone can suggest a fix to a translated sentence. A reviewer who has passed a short
-            check for that language pair looks at the suggestion next to the original Arabic and
-            the current translation, then approves, requests changes, or rejects it. A maintainer
-            merges approved changes. Every reviewed sentence names who reviewed it and when —
-            never a bare &quot;AI&quot; badge.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="tafsir text-base font-semibold mb-2">Sources and licences</h2>
-          <p className="text-muted-foreground">
-            Ayah text and published translations: Quran.com / Quran Foundation Content API.
-            Tafsir source texts: QUL. Each passage on screen names its scholar, edition, and
-            translator. Full source list is kept with the submission&apos;s tools-and-datasets
-            note.
-          </p>
-        </section>
+    <Shell current="about">
+      <div className="wrap" style={{ paddingTop: 56 }}>
+        <h1 style={{ maxWidth: "20ch" }}>Tafsir for the languages that don&apos;t have it.</h1>
+        <p className="lead muted" style={{ fontSize: 20, maxWidth: "56ch" }}>Quran.com gives tafsir in 6 languages. We translate classical tafsir into more, and people who speak each language check it.</p>
+        <div className="grid3" style={{ marginTop: 32 }}>
+          {[["67", "languages with a Quran translation on Quran.com"], ["6", "of them also have tafsir there"], ["5", "new languages we're starting with"]].map(([n, t]) => <div className="card" key={n}><p style={{ fontFamily: "var(--font-read)", fontSize: 48, margin: 0 }}>{n}</p><p className="muted" style={{ margin: 0 }}>{t}</p></div>)}
+        </div>
+        <section className="section" id="video"><h2>See it in 40 seconds</h2>
+          <div className="card" style={{ background: "var(--inverse)", color: "var(--text-inverse)" }}><p style={{ margin: 0 }}>Screen recording goes here: switching a passage into Hausa, turning on the Arabic, and suggesting a fix. Captions on. Doesn&apos;t autoplay.</p><p className="small" style={{ opacity: .7, marginBottom: 0 }}>Video not recorded yet. Add a captioned MP4 at public/demo.mp4 and an element here.</p></div></section>
+        <section className="section" id="sources" style={{ paddingTop: 0 }}><h2>Where the words come from</h2>
+          <div className="grid3">
+            <div className="card"><h3>Ayahs and their translations</h3><p className="muted">Published translations from Quran.com, through the Quran Foundation API. Never changed by AI.</p></div>
+            <div className="card"><h3>The scholar&apos;s Arabic</h3><p className="muted">Tafsir Ibn Kathir in Arabic, from Quran.com. Shown exactly as published.</p></div>
+            <div className="card"><h3>Tafsir in your language</h3><p className="muted">Translated from that Arabic by AI and shown beside the original. A person who speaks the language then checks it, and each passage says whether they have.</p></div>
+          </div></section>
+        <section id="how" className="section" style={{ paddingTop: 0 }}><h2>How checking works</h2>
+          <div className="grid2">{[TRUST.neverChanged, TRUST.translatedByAi].map((b) => <div key={b.title} className="card"><h3>{b.title}</h3><p className="eyebrow">{b.sub}</p><ul>{b.items.map((x) => <li key={x}>{x}</li>)}</ul></div>)}</div>
+          <p style={{ marginTop: 20 }}><Link href="/reviewer" className="btn btn-primary">Become a reviewer</Link></p></section>
       </div>
-    </main>
-  )
+    </Shell>
+  );
 }
