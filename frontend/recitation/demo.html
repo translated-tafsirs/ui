@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QUL recitation integration preview</title>
+  <link rel="stylesheet" href="recitation.css">
+  <style>
+    body { font: 16px/1.6 system-ui,sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin: .75rem 0; } input, select, button { font: inherit; max-width: 100%; }
+    .controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    #verses p { padding: .35rem; margin: .5rem 0; } #status { min-height: 1.6em; }
+  </style>
+</head>
+<body>
+  <h1>QUL recitation preview</h1>
+  <p>Load a QUL export and its matching locally downloaded recordings. No external audio CDN is contacted.</p>
+  <label>Recitation format <select id="mode"><option value="ayah">Ayah by ayah</option><option value="surah">Surah by surah</option></select></label>
+  <label>Ayah export / surah.json <input id="primary" type="file" accept=".json,application/json"></label>
+  <label>segments.json (surah format only) <input id="segments" type="file" accept=".json,application/json"></label>
+  <label>Matching MP3 files <input id="media" type="file" multiple accept="audio/*,.mp3"></label>
+  <label>Ayah keys (comma separated) <input id="keys" value="1:1,1:2"></label>
+  <label><input id="verified" type="checkbox"> I have verified that the displayed script's space-separated words match the selected recitation's word positions.</label>
+  <label><input id="repeat" type="checkbox"> Repeat selection</label>
+  <div class="controls"><button id="start">Play selection</button><button id="pause">Pause / resume</button><button id="stop">Stop</button><label>Speed <select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option></select></label></div>
+  <audio id="audio" preload="metadata"></audio>
+  <p id="status" role="status"></p>
+  <div id="verses" class="recitation-arabic" lang="ar" dir="rtl"></div>
+  <script type="module" src="demo.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+/* Styles only the recitation state; keep Arabic shaping and diacritics intact. */
+.recitation-ayah-active { background: #e5f3e9; color: #173d28; border-radius: .35rem; }
+.recitation-word-active { background: #b9e7c7; color: #153e26; border-radius: .2rem; }
+.recitation-arabic { direction: rtl; font-size: 2rem; line-height: 2.3; }

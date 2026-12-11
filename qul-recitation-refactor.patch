@@ -1,0 +1,1298 @@
+diff --git a/.gitignore b/.gitignore
+index 055b8c0..e784f2e 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,2 +1,4 @@
+ .venv/
+ .env
++__pycache__/
++*.py[cod]
+diff --git a/audio/__init__.py b/audio/__init__.py
+deleted file mode 100644
+index ffb5fed..0000000
+--- a/audio/__init__.py
++++ /dev/null
+@@ -1,5 +0,0 @@
+-from .config import AudioConfig
+-from .providers.quran_foundation import QuranFoundationProvider
+-from .service import AudioService
+-
+-__all__ = ["AudioConfig", "QuranFoundationProvider", "AudioService"]
+diff --git a/audio/__main__.py b/audio/__main__.py
+deleted file mode 100644
+index cd74c02..0000000
+--- a/audio/__main__.py
++++ /dev/null
+@@ -1,74 +0,0 @@
+-import argparse
+-import json
+-import sys
+-import webbrowser
+-from pathlib import Path
+-
+-from . import AudioConfig, AudioService, QuranFoundationProvider
+-from .exceptions import AudioError
+-from .providers.mp3quran import MP3QuranProvider
+-
+-
+-def main():
+-    parser = argparse.ArgumentParser(description="Retrieve Quran recitation and recorded tafsir URLs.")
+-    commands = parser.add_subparsers(dest="command", required=True)
+-    reciters = commands.add_parser("reciters", help="List available recitation IDs.")
+-    reciters.add_argument("--language", default="en")
+-    play = commands.add_parser("recitation", help="Build an ordered playlist.")
+-    play.add_argument("--reciter", type=int, required=True, help="Ayah-level recitation ID.")
+-    inputs = play.add_mutually_exclusive_group(required=True)
+-    inputs.add_argument("--ayah", nargs="+")
+-    inputs.add_argument("--payload", type=Path)
+-    play.add_argument("--open", action="store_true", help="Open the first recording in a browser.")
+-    tafsirs = commands.add_parser("tafsirs", help="List recorded tafsir collections.")
+-    tafsirs.add_argument("--language", default="ar")
+-    tafsir = commands.add_parser("tafsir", help="List recordings from a tafsir collection.")
+-    tafsir.add_argument("--id", type=int, required=True)
+-    tafsir.add_argument("--surah", type=int)
+-    tafsir.add_argument("--position", type=int, help="Choose a specific catalogue item.")
+-    tafsir.add_argument("--open", action="store_true")
+-    args = parser.parse_args()
+-    provider = None
+-    try:
+-        if args.command in {"tafsirs", "tafsir"}:
+-            provider = MP3QuranProvider()
+-            if args.command == "tafsirs":
+-                output = provider.list_tafsirs(args.language)
+-            else:
+-                output = provider.get_items(args.id, args.surah)
+-                if args.position is not None:
+-                    output["items"] = [item for item in output["items"]
+-                                       if item.get("position") == args.position]
+-                    if not output["items"]:
+-                        raise ValueError("No item with the requested position.")
+-            # ASCII escaping keeps Windows terminals with legacy codepages safe.
+-            print(json.dumps(output, ensure_ascii=True, indent=2))
+-            if args.command == "tafsir" and args.open:
+-                if len(output["items"]) != 1:
+-                    raise ValueError("Select a single recording with --surah and/or --position.")
+-                webbrowser.open(output["items"][0]["audio_url"])
+-            return 0
+-        provider = QuranFoundationProvider(AudioConfig.from_env())
+-        service = AudioService(provider)
+-        if args.command == "reciters":
+-            output = [r.to_dict() for r in service.list_reciters(args.language)]
+-        else:
+-            if args.payload:
+-                payload = json.loads(args.payload.read_text(encoding="utf-8-sig"))
+-                output = service.from_payload(payload, args.reciter).to_dict()
+-            else:
+-                output = service.get_ayah_audio(args.ayah, args.reciter).to_dict()
+-        print(json.dumps(output, ensure_ascii=True, indent=2))
+-        if args.command == "recitation" and args.open:
+-            webbrowser.open(output["playlist"][0]["audio_url"])
+-    except (AudioError, ValueError, OSError) as exc:
+-        print(f"Audio error: {exc}", file=sys.stderr)
+-        return 1
+-    finally:
+-        if provider is not None:
+-            provider.close()
+-    return 0
+-
+-
+-if __name__ == "__main__":
+-    raise SystemExit(main())
+diff --git a/audio/config.py b/audio/config.py
+deleted file mode 100644
+index f96583c..0000000
+--- a/audio/config.py
++++ /dev/null
+@@ -1,42 +0,0 @@
+-# API credentials and provider settings
+-
+-import os
+-from dataclasses import dataclass, field
+-
+-from .exceptions import ConfigurationError
+-
+-
+-@dataclass(frozen=True)
+-class AudioConfig:
+-    client_id: str
+-    client_secret: str = field(repr=False)
+-    environment: str = "prelive"
+-    scope: str = "content.audio.read"
+-    timeout: float = 15.0
+-
+-    def __post_init__(self):
+-        if not self.client_id or not self.client_secret:
+-            raise ConfigurationError("Quran Foundation credentials are required.")
+-        if self.environment not in {"prelive", "production"}:
+-            raise ConfigurationError("QF_ENV must be prelive or production.")
+-        if not self.scope or self.timeout <= 0:
+-            raise ConfigurationError("Invalid scope or timeout.")
+-
+-    @classmethod
+-    def from_env(cls):
+-        return cls(
+-            client_id=os.getenv("QF_CLIENT_ID", ""),
+-            client_secret=os.getenv("QF_CLIENT_SECRET", ""),
+-            environment=os.getenv("QF_ENV", "prelive"),
+-            scope=os.getenv("QF_AUDIO_SCOPE", "content.audio.read"),
+-        )
+-
+-    @property
+-    def auth_url(self):
+-        prefix = "prelive-" if self.environment == "prelive" else ""
+-        return f"https://{prefix}oauth2.quran.foundation/oauth2/token"
+-
+-    @property
+-    def api_url(self):
+-        suffix = "-prelive" if self.environment == "prelive" else ""
+-        return f"https://apis{suffix}.quran.foundation/content/api/v4"
+diff --git a/audio/exceptions.py b/audio/exceptions.py
+deleted file mode 100644
+index 107e87f..0000000
+--- a/audio/exceptions.py
++++ /dev/null
+@@ -1,18 +0,0 @@
+-# invalid ayahs, unavialble audio and API errors
+-
+-class AudioError(Exception):
+-    """Base exception for the audio layer."""
+-
+-
+-class ConfigurationError(AudioError):
+-    pass
+-
+-
+-class ProviderError(AudioError):
+-    def __init__(self, message, status_code=None):
+-        super().__init__(message)
+-        self.status_code = status_code
+-
+-
+-class AudioUnavailable(AudioError):
+-    pass
+diff --git a/audio/models.py b/audio/models.py
+deleted file mode 100644
+index e964d58..0000000
+--- a/audio/models.py
++++ /dev/null
+@@ -1,35 +0,0 @@
+-# Standard audio request and request json structure
+-
+-from dataclasses import dataclass, asdict
+-
+-
+-@dataclass(frozen=True)
+-class Reciter:
+-    recitation_id: int
+-    name: str
+-    style: str | None
+-    display_name: str
+-
+-    def to_dict(self):
+-        return asdict(self)
+-
+-
+-@dataclass(frozen=True)
+-class AudioTrack:
+-    ayah_key: str
+-    audio_url: str
+-
+-
+-@dataclass(frozen=True)
+-class AudioPlaylist:
+-    recitation_id: int
+-    playlist: tuple[AudioTrack, ...]
+-    audio_type: str = "recitation"
+-    provider: str = "quran_foundation"
+-    language: str = "ar"
+-    synthetic: bool = False
+-
+-    def to_dict(self):
+-        data = asdict(self)
+-        data["playlist"] = [asdict(track) for track in self.playlist]
+-        return data
+diff --git a/audio/providers/__init__.py b/audio/providers/__init__.py
+deleted file mode 100644
+index 3badf37..0000000
+--- a/audio/providers/__init__.py
++++ /dev/null
+@@ -1,4 +0,0 @@
+-from .base import RecitationProvider
+-from .quran_foundation import QuranFoundationProvider
+-
+-__all__ = ["RecitationProvider", "QuranFoundationProvider"]
+diff --git a/audio/providers/base.py b/audio/providers/base.py
+deleted file mode 100644
+index 8d5f539..0000000
+--- a/audio/providers/base.py
++++ /dev/null
+@@ -1,10 +0,0 @@
+-"""Structural interface for verse-level recitation providers."""
+-from typing import Protocol
+-
+-from ..models import AudioTrack, Reciter
+-
+-
+-class RecitationProvider(Protocol):
+-    def list_reciters(self, language: str = "en") -> list[Reciter]: ...
+-
+-    def get_ayah_audio(self, ayah_key: str, recitation_id: int) -> AudioTrack: ...
+diff --git a/audio/providers/mp3quran.py b/audio/providers/mp3quran.py
+deleted file mode 100644
+index 2efa73e..0000000
+--- a/audio/providers/mp3quran.py
++++ /dev/null
+@@ -1,84 +0,0 @@
+-"""Discovery of recorded tafsir. Does not infer verse-level alignment."""
+-from urllib.parse import urlsplit
+-
+-import requests
+-
+-from ..exceptions import AudioUnavailable, ProviderError
+-
+-
+-class MP3QuranProvider:
+-    BASE_URL = "https://api.mp3quran.net/v4"
+-
+-    def __init__(self, session=None, timeout=15.0):
+-        self.session = session if session is not None else requests.Session()
+-        self.timeout = timeout
+-
+-    def _list(self, path, **params):
+-        try:
+-            response = self.session.get(
+-                self.BASE_URL + path, params={"all": "true", **params},
+-                timeout=self.timeout,
+-            )
+-            if not 200 <= response.status_code < 300:
+-                try:
+-                    body = response.json()
+-                    error = body.get("error", {}) if isinstance(body, dict) else {}
+-                    detail = error.get("message") if isinstance(error, dict) else None
+-                except ValueError:
+-                    detail = None
+-                detail = detail if isinstance(detail, str) and detail else response.text
+-                detail = " ".join(str(detail).split())[:500]
+-                raise ProviderError(
+-                    f"MP3Quran returned HTTP {response.status_code}: {detail}",
+-                    response.status_code,
+-                )
+-            data = response.json()
+-        except requests.RequestException:
+-            raise ProviderError("MP3Quran request failed.") from None
+-        except ValueError:
+-            raise ProviderError("MP3Quran returned invalid JSON.") from None
+-        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+-            raise ProviderError("MP3Quran returned an unexpected list response.")
+-        if any(not isinstance(row, dict) for row in data["data"]):
+-            raise ProviderError("MP3Quran returned an invalid catalogue item.")
+-        links = data.get("links") or {}
+-        if isinstance(links, dict) and links.get("next"):
+-            raise ProviderError("MP3Quran returned a partial list despite all=true.")
+-        return data["data"]
+-
+-    def list_tafsirs(self, language="ar"):
+-        # The live v4 API rejects kind as a query parameter.
+-        rows = self._list("/tafsirs", language=language)
+-        return [row for row in rows if row.get("kind") == "quran"]
+-
+-    def get_items(self, tafsir_id, surah=None):
+-        if type(tafsir_id) is not int or tafsir_id < 1:
+-            raise ValueError("tafsir_id must be a positive integer.")
+-        if surah is not None and (type(surah) is not int or not 1 <= surah <= 114):
+-            raise ValueError("surah must be an integer from 1 to 114.")
+-        rows = self._list(f"/tafsirs/{tafsir_id}/items")
+-        if surah is not None:
+-            rows = [row for row in rows if row.get("surah") == surah]
+-        if not rows:
+-            raise AudioUnavailable("No matching tafsir recordings.")
+-        items = []
+-        for row in rows:
+-            url = row.get("url")
+-            try:
+-                parsed = urlsplit(url) if isinstance(url, str) else None
+-                if (not parsed or parsed.scheme != "https" or not parsed.hostname
+-                        or parsed.username or parsed.password
+-                        or any(c.isspace() or ord(c) < 32 for c in url)):
+-                    raise ValueError
+-            except ValueError:
+-                raise ProviderError("Invalid MP3Quran audio URL.") from None
+-            items.append({**row, "audio_url": url})
+-        return {
+-            "audio_type": "tafsir", "provider": "mp3quran",
+-            "tafsir_id": tafsir_id, "requested_surah": surah,
+-            "alignment": "surah_catalogue_only", "exact_text_match": False,
+-            "items": items,
+-        }
+-
+-    def close(self):
+-        self.session.close()
+diff --git a/audio/providers/quran_foundation.py b/audio/providers/quran_foundation.py
+deleted file mode 100644
+index 2733cdf..0000000
+--- a/audio/providers/quran_foundation.py
++++ /dev/null
+@@ -1,126 +0,0 @@
+-# quran reciter lookup and audio retrieval
+-
+-import time
+-from threading import Lock
+-from urllib.parse import urljoin, urlsplit
+-
+-import requests
+-
+-from ..config import AudioConfig
+-from ..exceptions import AudioUnavailable, ProviderError
+-from ..models import AudioTrack, Reciter
+-
+-
+-AUDIO_BASE = "https://verses.quran.foundation/"
+-
+-
+-def normalize_audio_url(value):
+-    if not isinstance(value, str) or not value.strip():
+-        raise ProviderError("Missing audio URL.")
+-    try:
+-        url = urljoin(AUDIO_BASE, value.strip())
+-        parsed = urlsplit(url)
+-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+-            raise ValueError
+-        if any(c.isspace() or ord(c) < 32 for c in url):
+-            raise ValueError
+-    except ValueError:
+-        raise ProviderError("Invalid HTTPS audio URL.") from None
+-    return url
+-
+-
+-class QuranFoundationProvider:
+-    """Backend-only HTTP client; reuse an instance for token caching."""
+-
+-    def __init__(self, config: AudioConfig, session=None):
+-        self.config = config
+-        self.session = session if session is not None else requests.Session()
+-        self._token = None
+-        self._expires = 0.0
+-        self._token_lock = Lock()
+-
+-    def _request(self, method, url, **kwargs):
+-        try:
+-            return self.session.request(method, url, timeout=self.config.timeout,
+-                                        allow_redirects=False, **kwargs)
+-        except requests.RequestException:
+-            raise ProviderError("Quran Foundation network request failed.") from None
+-
+-    @staticmethod
+-    def _json(response):
+-        if not 200 <= response.status_code < 300:
+-            raise ProviderError(f"Quran Foundation returned HTTP {response.status_code}.",
+-                                response.status_code)
+-        try:
+-            data = response.json()
+-        except ValueError:
+-            raise ProviderError("Quran Foundation returned invalid JSON.") from None
+-        if not isinstance(data, dict):
+-            raise ProviderError("Unexpected Quran Foundation response.")
+-        return data
+-
+-    def _access_token(self, rejected=None):
+-        with self._token_lock:
+-            if self._token and self._token != rejected and time.monotonic() < self._expires:
+-                return self._token
+-            started = time.monotonic()
+-            response = self._request(
+-                "POST", self.config.auth_url,
+-                auth=(self.config.client_id, self.config.client_secret),
+-                data={"grant_type": "client_credentials", "scope": self.config.scope},
+-            )
+-            data = self._json(response)
+-            token = data.get("access_token")
+-            try:
+-                lifetime = float(data["expires_in"])
+-                if not 0 < lifetime < float("inf") or not isinstance(token, str) or not token:
+-                    raise ValueError
+-            except (KeyError, TypeError, ValueError):
+-                raise ProviderError("Invalid OAuth token response.") from None
+-            self._token = token
+-            self._expires = started + lifetime - min(60, lifetime / 10)
+-            return token
+-
+-    def _get(self, path, **params):
+-        token = self._access_token()
+-        for attempt in range(2):
+-            response = self._request(
+-                "GET", self.config.api_url + path,
+-                headers={"x-auth-token": token, "x-client-id": self.config.client_id},
+-                params=params,
+-            )
+-            if response.status_code == 401 and attempt == 0:
+-                token = self._access_token(rejected=token)
+-                continue
+-            return self._json(response)
+-
+-    def list_reciters(self, language="en"):
+-        data = self._get("/resources/recitations", language=language)
+-        rows = data.get("recitations")
+-        if not isinstance(rows, list):
+-            raise ProviderError("Missing recitations list.")
+-        result = []
+-        for row in rows:
+-            if not isinstance(row, dict):
+-                raise ProviderError("Invalid reciter entry.")
+-            rid, name = row.get("id"), row.get("reciter_name")
+-            if type(rid) is not int or rid < 1 or not isinstance(name, str) or not name:
+-                raise ProviderError("Invalid reciter metadata.")
+-            translated = row.get("translated_name") or {}
+-            display = translated.get("name") if isinstance(translated, dict) else None
+-            result.append(Reciter(rid, name, row.get("style"), display or name))
+-        return result
+-
+-    def get_ayah_audio(self, ayah_key, recitation_id):
+-        data = self._get(f"/recitations/{recitation_id}/by_ayah/{ayah_key}")
+-        rows = data.get("audio_files")
+-        if not isinstance(rows, list):
+-            raise ProviderError("Missing audio_files list.")
+-        # Never assign an unrelated verse's recording to the requested verse.
+-        matches = [row for row in rows if isinstance(row, dict) and row.get("verse_key") == ayah_key]
+-        if not matches:
+-            raise AudioUnavailable(f"No matching audio for ayah {ayah_key} (recitation {recitation_id}).")
+-        return AudioTrack(ayah_key, normalize_audio_url(matches[0].get("url")))
+-
+-    def close(self):
+-        self.session.close()
+diff --git a/audio/service.py b/audio/service.py
+deleted file mode 100644
+index 34fb9cf..0000000
+--- a/audio/service.py
++++ /dev/null
+@@ -1,46 +0,0 @@
+-import re
+-from collections.abc import Mapping
+-
+-from .models import AudioPlaylist
+-from .providers.base import RecitationProvider
+-
+-
+-# Verse counts in the standard 114-surah numbering used by the Content API.
+-VERSE_COUNTS = (7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6)
+-
+-
+-def validate_ayah_key(key):
+-    if not isinstance(key, str) or not re.fullmatch(r"[1-9][0-9]{0,2}:[1-9][0-9]{0,2}", key):
+-        raise ValueError("Ayah key must use the format 'surah:ayah', e.g. '2:255'.")
+-    chapter, verse = map(int, key.split(":"))
+-    if chapter > len(VERSE_COUNTS) or verse > VERSE_COUNTS[chapter - 1]:
+-        raise ValueError(f"Invalid ayah key: {key}.")
+-    return key
+-
+-
+-class AudioService:
+-    def __init__(self, provider: RecitationProvider):
+-        self.provider = provider
+-
+-    def list_reciters(self, language="en"):
+-        return self.provider.list_reciters(language)
+-
+-    def get_ayah_audio(self, ayah_keys, recitation_id):
+-        if type(recitation_id) is not int or recitation_id < 1:
+-            raise ValueError("recitation_id must be a positive integer.")
+-        if isinstance(ayah_keys, str):
+-            ayah_keys = [ayah_keys]
+-        if not isinstance(ayah_keys, (list, tuple)) or not ayah_keys:
+-            raise ValueError("ayah_keys must contain at least one ayah key.")
+-        keys = [validate_ayah_key(key) for key in ayah_keys]
+-        # Repeated keys remain repeated in the playlist, without repeat HTTP calls.
+-        tracks = {}
+-        for key in keys:
+-            if key not in tracks:
+-                tracks[key] = self.provider.get_ayah_audio(key, recitation_id)
+-        return AudioPlaylist(recitation_id, tuple(tracks[key] for key in keys))
+-
+-    def from_payload(self, payload, recitation_id):
+-        if not isinstance(payload, Mapping) or "ayah_keys" not in payload:
+-            raise ValueError("Payload must contain ayah_keys.")
+-        return self.get_ayah_audio(payload["ayah_keys"], recitation_id)
+diff --git a/frontend/recitation/README.md b/frontend/recitation/README.md
+new file mode 100644
+index 0000000..f367d50
+--- /dev/null
++++ b/frontend/recitation/README.md
+@@ -0,0 +1,39 @@
++# QUL recitation frontend
++
++Replaces the standalone Python audio CLI, Quran Foundation OAuth provider and recorded-tafsir provider. Tafsir text loading is unchanged. No new Python packages or JavaScript dependencies are needed. This is a framework-neutral integration module, not a modification to the separate Django/frontend branches.
++
++## Run the preview
++
++From the repository root, run `python -m http.server 8000` and open `http://localhost:8000/frontend/recitation/demo.html`. Download a recitation from https://qul.tarteel.ai/resources/recitation (sign-in may be required), unzip its JSON files and download matching audio files for local testing. Choose the ayah export or the surah and segments exports, select the exact corresponding MP3 files, and enter one or more ayah keys. The preview loads the existing imlaei script JSON. It never hotlinks QUL audio. It defaults to ayah highlighting; opt into word highlighting only after checking the actual word mapping. The standalone preview is not the final UI.
++
++## Production integration
++
++- Choose a reciter, recording version and riwayah matching the displayed Quran text. Confirm redistribution/licensing for each resource. QUL recommends self-hosting the audio: https://qul.tarteel.ai/docs/tutorial-recitation-end-to-end. Store audio in your own media storage/CDN, supporting HTTP range requests for seeking. Store matching versioned timing JSON in Django or static storage, indexed by ayah key and recitation ID. Never mix timings from a different audio version.
++- `data.mjs`: normalizes raw QUL JSON exports into `{key, mode, audioUrl, startMs, endMs, words}`. Supply `resolveAudio` to map QUL file pointers to your own media URLs. Ayah-level tracks use the file's ended event; surah-level tracks retain absolute millisecond bounds. Missing/invalid word timing disables word highlights. Surah tracks require ayah bounds; for whole-surah audio without bounds, provide a separate audio-only playback option in your final UI.
++- `player.mjs`: drives a single HTML audio element, an ordered queue, repeat and playback-clock synchronization. Pass onTrack/onHighlight/onError callbacks. Prefer custom controls for clipped surah playback; native whole-file seeking is not implemented as a bounded control. Use audio.playbackRate for speed and call destroy() when the frontend component unmounts. Continuous playback reuses a surah file when adjacent intervals share a boundary; other transitions may seek, so seamless full-surah playback across arbitrary timings is not guaranteed.
++- `highlight.mjs`: toggles CSS classes on elements identified by `data-ayah-key` and `data-word-position`. Validate word mappings against the exact source script/riwayah; do not assume matching counts prove semantic alignment. Use `canHighlightWords` as an additional structural check. CSS only changes presentation, not Arabic text.
++- `recitation.css`: default highlighting style. Adapt it to existing frontend styles.
++- `demo.html` and `demo.mjs`: development-only HTML preview with local file inputs; do not deploy as the final user experience.
++
++Example integration:
++
++```js
++import {makeTrack, canHighlightWords} from './data.mjs';
++import {RecitationPlayer} from './player.mjs';
++import {bindHighlights} from './highlight.mjs';
++const highlight = bindHighlights(document.querySelector('#quran-text'));
++const track = makeTrack({mode: 'ayah', ayahs: qulExport, resolveAudio: mapToHostedMedia}, '1:1');
++const allowWords = verifiedMapping && canHighlightWords(track, canonicalWordPositions);
++const player = new RecitationPlayer(document.querySelector('audio'), {
++  onHighlight: (key, word) => highlight(key, allowWords ? word : null),
++  onError: error => console.error(error),
++});
++// Call within a user-initiated playback action.
++await player.play([track]);
++```
++
++`qulExport`, `mapToHostedMedia`, `verifiedMapping`, and `canonicalWordPositions` are supplied by the integrating application. For grouped Tafsir passages, pass the canonical ayah keys in reading order to create tracks; the recorded audio is Quran recitation, not the Tafsir translation. Letter-level timing needs an additional verified letter-alignment dataset and a shaping-aware Arabic renderer; it is intentionally not approximated using word timing.
++
++## Tests
++
++Run `node --test tests/test_recitation.mjs` with Node 20+. The tests use synthetic timing fixtures and mock media where applicable, not actual Quran recordings. Browser playback, actual QUL downloads, script alignment and integration with the final Django UI must be tested separately before release.
+diff --git a/frontend/recitation/data.mjs b/frontend/recitation/data.mjs
+new file mode 100644
+index 0000000..7bedb28
+--- /dev/null
++++ b/frontend/recitation/data.mjs
+@@ -0,0 +1,65 @@
++// Normalizes QUL recitation exports into media-clock tracks for the frontend.
++const keyPattern = /^[1-9]\d{0,2}:[1-9]\d{0,2}$/;
++const finite = n => typeof n === 'number' && Number.isFinite(n);
++const validKey = key => typeof key === 'string' && keyPattern.test(key) && Number(key.split(':')[0]) <= 114;
++function record(map, key) {
++  if (!map || !Object.hasOwn(map, key) || !map[key] || typeof map[key] !== 'object') {
++    throw new Error(`Missing QUL record: ${key}`);
++  }
++  return map[key];
++}
++function timings(rows, start, end) {
++  if (!Array.isArray(rows) || !rows.length) return [];
++  // Fail closed: malformed timing data must not produce misleading highlights.
++  let previousEnd = start;
++  const output = [];
++  for (const row of rows) {
++    if (!Array.isArray(row) || row.length !== 3) return [];
++    const [position, fromMs, toMs] = row;
++    if (!Number.isInteger(position) || position < 1 || !finite(fromMs) || !finite(toMs)
++        || fromMs < previousEnd || toMs <= fromMs || (end !== null && toMs > end)) return [];
++    output.push({position, fromMs, toMs});
++    previousEnd = toMs;
++  }
++  return output;
++}
++export function makeTrack({mode, ayahs, surahs, segments, resolveAudio}, key) {
++  if (!validKey(key)) throw new Error(`Invalid ayah key: ${key}`);
++  if (typeof resolveAudio !== 'function') throw new Error('A media URL resolver is required.');
++  const [surah, ayah] = key.split(':').map(Number);
++  let media, row, startMs, endMs;
++  if (mode === 'ayah') {
++    media = row = record(ayahs, key);
++    if ((row.surah_number != null && row.surah_number !== surah) ||
++        (row.ayah_number != null && row.ayah_number !== ayah)) throw new Error('Ayah identity mismatch.');
++    startMs = 0;
++    endMs = null; // Use the actual media ended event; QUL duration seconds may be rounded.
++  } else if (mode === 'surah') {
++    media = record(surahs, String(surah));
++    row = record(segments, key);
++    if (media.surah_number != null && media.surah_number !== surah) throw new Error('Surah identity mismatch.');
++    startMs = row.timestamp_from;
++    endMs = row.timestamp_to;
++    if (!finite(startMs) || !finite(endMs) || startMs < 0 || endMs <= startMs) {
++      throw new Error(`Missing or invalid ayah bounds: ${key}`);
++    }
++  } else throw new Error('Recitation mode must be ayah or surah.');
++  if (typeof media.audio_url !== 'string' || !media.audio_url) throw new Error('Missing audio URL.');
++  const audioUrl = resolveAudio(media.audio_url, {key, mode, surah, ayah});
++  if (typeof audioUrl !== 'string' || !audioUrl) throw new Error('No hosted audio URL.');
++  return {key, mode, audioUrl, startMs, endMs, words: timings(row.segments, startMs, endMs)};
++}
++export function activeWord(track, currentMs) {
++  return track.words.find(w => currentMs >= w.fromMs && currentMs < w.toMs)?.position ?? null;
++}
++export function withinTrack(track, currentMs) {
++  return currentMs >= track.startMs && (track.endMs === null || currentMs < track.endMs);
++}
++// Only use verified word records, not a guessed character or whitespace split.
++export function canHighlightWords(track, wordPositions) {
++  if (!Array.isArray(wordPositions) || !wordPositions.length || !track.words.length) return false;
++  const expected = new Set(wordPositions);
++  const actual = new Set(track.words.map(w => w.position));
++  return expected.size === wordPositions.length && expected.size === actual.size &&
++    wordPositions.every((p, i) => p === i + 1 && actual.has(p));
++}
+diff --git a/frontend/recitation/demo.html b/frontend/recitation/demo.html
+new file mode 100644
+index 0000000..9472921
+--- /dev/null
++++ b/frontend/recitation/demo.html
+@@ -0,0 +1,30 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
++  <title>QUL recitation integration preview</title>
++  <link rel="stylesheet" href="recitation.css">
++  <style>
++    body { font: 16px/1.6 system-ui,sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
++    label { display: block; margin: .75rem 0; } input, select, button { font: inherit; max-width: 100%; }
++    .controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
++    #verses p { padding: .35rem; margin: .5rem 0; } #status { min-height: 1.6em; }
++  </style>
++</head>
++<body>
++  <h1>QUL recitation preview</h1>
++  <p>Load a QUL export and its matching locally downloaded recordings. No external audio CDN is contacted.</p>
++  <label>Recitation format <select id="mode"><option value="ayah">Ayah by ayah</option><option value="surah">Surah by surah</option></select></label>
++  <label>Ayah export / surah.json <input id="primary" type="file" accept=".json,application/json"></label>
++  <label>segments.json (surah format only) <input id="segments" type="file" accept=".json,application/json"></label>
++  <label>Matching MP3 files <input id="media" type="file" multiple accept="audio/*,.mp3"></label>
++  <label>Ayah keys (comma separated) <input id="keys" value="1:1,1:2"></label>
++  <label><input id="verified" type="checkbox"> I have verified that the displayed script's space-separated words match the selected recitation's word positions.</label>
++  <label><input id="repeat" type="checkbox"> Repeat selection</label>
++  <div class="controls"><button id="start">Play selection</button><button id="pause">Pause / resume</button><button id="stop">Stop</button><label>Speed <select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option></select></label></div>
++  <audio id="audio" preload="metadata"></audio>
++  <p id="status" role="status"></p>
++  <div id="verses" class="recitation-arabic" lang="ar" dir="rtl"></div>
++  <script type="module" src="demo.mjs"></script>
++</body>
++</html>
+diff --git a/frontend/recitation/demo.mjs b/frontend/recitation/demo.mjs
+new file mode 100644
+index 0000000..7d47a78
+--- /dev/null
++++ b/frontend/recitation/demo.mjs
+@@ -0,0 +1,75 @@
++// Standalone development preview: loads QUL JSON and local audio without a backend.
++import {makeTrack, canHighlightWords} from './data.mjs';
++import {RecitationPlayer} from './player.mjs';
++import {bindHighlights} from './highlight.mjs';
++const $ = id => document.getElementById(id);
++const audio = $('audio');
++const status = message => { $('status').textContent = message; };
++const highlight = bindHighlights($('verses'));
++let enabled = new Set(), urls = new Map(), generation = 0;
++const player = new RecitationPlayer(audio, {
++  onHighlight: (key, word) => highlight(key, enabled.has(key) ? word : null),
++  onTrack: track => status(`Playing ${track.key}${enabled.has(track.key) ? ' · word highlighting' : ' · ayah highlighting'}`),
++  onError: error => status(error.message),
++});
++const read = async input => {
++  if (!input.files[0]) throw new Error('Select the required QUL JSON file.');
++  return JSON.parse(await input.files[0].text());
++};
++function clearMedia() {
++  player.stop(); audio.removeAttribute('src'); audio.load();
++  for (const url of urls.values()) URL.revokeObjectURL(url);
++  urls = new Map();
++}
++$('start').addEventListener('click', async () => {
++  const request = ++generation;
++  clearMedia(); status('Reading selected files…');
++  try {
++    const mode = $('mode').value;
++    const primary = await read($('primary'));
++    const segments = mode === 'surah' ? await read($('segments')) : null;
++    const response = await fetch('../../imlaei-script-ayah-by-ayah.json');
++    if (!response.ok) throw new Error('Cannot load the existing Quran script JSON. Serve the project root over HTTP.');
++    const script = await response.json();
++    if (request !== generation) return;
++    for (const file of $('media').files) {
++      if (urls.has(file.name)) throw new Error('Duplicate MP3 filename. Choose files for only one recitation.');
++      urls.set(file.name, URL.createObjectURL(file));
++    }
++    const resolveAudio = source => {
++      const name = decodeURIComponent(new URL(source).pathname.split('/').at(-1));
++      if (!urls.has(name)) throw new Error(`Choose the matching local recording: ${name}`);
++      return urls.get(name);
++    };
++    const keys = $('keys').value.split(',').map(key => key.trim()).filter(Boolean);
++    if (!keys.length) throw new Error('Enter at least one ayah key.');
++    const tracks = keys.map(key => {
++      if (!Object.hasOwn(script, key)) throw new Error(`Ayah not found in Quran script: ${key}`);
++      return makeTrack({mode, ayahs:primary, surahs:primary, segments, resolveAudio},key);
++    });
++    $('verses').replaceChildren(); enabled = new Set();
++    for (const track of new Map(tracks.map(t => [t.key,t])).values()) {
++      const text = script[track.key].text ?? script[track.key];
++      if (typeof text !== 'string') throw new Error('Invalid Quran text record.');
++      const p = document.createElement('p'); p.dataset.ayahKey = track.key;
++      const tokens = text.split(/(\s+)/u);
++      const positions = tokens.filter(t => t && !/^\s+$/u.test(t)).map((_,i) => i+1);
++      if ($('verified').checked && canHighlightWords(track,positions)) {
++        enabled.add(track.key); let position = 0;
++        for (const token of tokens) {
++          if (!token || /^\s+$/u.test(token)) { p.append(document.createTextNode(token)); continue; }
++          const span = document.createElement('span'); span.dataset.wordPosition = ++position; span.textContent = token; p.append(span);
++        }
++      } else p.textContent = text;
++      $('verses').append(p);
++    }
++    await player.play(tracks, {repeat:$('repeat').checked});
++  } catch (error) { if (request === generation) { clearMedia(); status(error.message); } }
++});
++$('pause').addEventListener('click', async () => {
++  if (!player.ready) return;
++  if (audio.paused) { try { await audio.play(); } catch (error) { status(error.message); } }
++  else audio.pause();
++});
++$('stop').addEventListener('click', () => { ++generation; clearMedia(); status('Stopped'); });
++$('speed').addEventListener('change', () => { audio.playbackRate = Number($('speed').value); });
+diff --git a/frontend/recitation/highlight.mjs b/frontend/recitation/highlight.mjs
+new file mode 100644
+index 0000000..72aa308
+--- /dev/null
++++ b/frontend/recitation/highlight.mjs
+@@ -0,0 +1,15 @@
++// Applies visual state to existing Quran UI without changing canonical Arabic text.
++import {canHighlightWords} from './data.mjs';
++export function bindHighlights(root) {
++  let activeAyah = null, activeWord = null;
++  return (key, position) => {
++    const ayah = key === null ? null : [...root.querySelectorAll('[data-ayah-key]')].find(el => el.dataset.ayahKey === key);
++    const word = ayah && position !== null ? [...ayah.querySelectorAll('[data-word-position]')].find(el => Number(el.dataset.wordPosition) === position) : null;
++    if (activeAyah !== ayah) { activeAyah?.classList.remove('recitation-ayah-active'); ayah?.classList.add('recitation-ayah-active'); activeAyah = ayah; }
++    if (activeWord !== word) { activeWord?.classList.remove('recitation-word-active'); word?.classList.add('recitation-word-active'); activeWord = word; }
++  };
++}
++export function verifiedWordHighlight(track, positions, callback) {
++  const enabled = canHighlightWords(track, positions);
++  return (key, position) => callback(key, enabled ? position : null);
++}
+diff --git a/frontend/recitation/player.mjs b/frontend/recitation/player.mjs
+new file mode 100644
+index 0000000..0cf99fb
+--- /dev/null
++++ b/frontend/recitation/player.mjs
+@@ -0,0 +1,112 @@
++// Owns one HTMLAudioElement and synchronizes the UI against its actual media clock.
++import {activeWord, withinTrack} from './data.mjs';
++
++export class RecitationPlayer {
++  constructor(audio, {onHighlight = () => {}, onTrack = () => {}, onError = () => {}} = {}) {
++    this.audio = audio;
++    this.onHighlight = onHighlight;
++    this.onTrack = onTrack;
++    this.onError = onError;
++    this.track = null;
++    this.queue = [];
++    this.index = 0;
++    this.repeat = false;
++    this.frame = null;
++    this.generation = 0;
++    this.loading = false;
++    this.ready = false;
++    this.pendingCleanup = null;
++    this.handlers = {
++      playing: () => this.tick(),
++      pause: () => { this.cancelFrame(); this.sync(false); },
++      seeking: () => this.sync(false),
++      seeked: () => this.sync(false),
++      timeupdate: () => this.sync(!audio.paused),
++      ended: () => { if (this.ready && !this.loading) this.advance(); },
++      error: () => { if (this.ready) this.fail(new Error('Audio playback failed.')); },
++    };
++    for (const [event, handler] of Object.entries(this.handlers)) audio.addEventListener(event, handler);
++  }
++  async play(tracks, {repeat = false} = {}) {
++    if (!Array.isArray(tracks) || !tracks.length) throw new Error('Select at least one ayah.');
++    this.queue = [...tracks]; this.index = 0; this.repeat = repeat;
++    await this.load(this.queue[0]);
++  }
++  async load(track) {
++    this.pendingCleanup?.();
++    const generation = ++this.generation;
++    const audio = this.audio;
++    this.loading = true; this.ready = false;
++    this.cancelFrame(); audio.pause();
++    this.track = track; this.onHighlight(null, null); this.onTrack(track);
++    try {
++      // Reuse a surah file when navigating to another ayah within it.
++      if (audio.getAttribute('src') !== track.audioUrl) {
++        audio.src = track.audioUrl; audio.load();
++      }
++      if (audio.readyState < 1) await new Promise((resolve, reject) => {
++        const cleanup = () => {
++          audio.removeEventListener('loadedmetadata', loaded);
++          audio.removeEventListener('error', failed);
++          if (this.pendingCleanup === cancel) this.pendingCleanup = null;
++        };
++        const loaded = () => { cleanup(); resolve(); };
++        const failed = () => { cleanup(); reject(new Error('Unable to load recording.')); };
++        const cancel = () => { cleanup(); resolve(); };
++        this.pendingCleanup = cancel;
++        audio.addEventListener('loadedmetadata', loaded, {once: true});
++        audio.addEventListener('error', failed, {once: true});
++        if (audio.error) failed();
++      });
++      if (generation !== this.generation) return;
++      if (Number.isFinite(audio.duration) && (track.startMs / 1000 >= audio.duration ||
++          (track.endMs !== null && track.endMs / 1000 > audio.duration + 0.15))) {
++        throw new Error('Timing bounds do not match this recording.');
++      }
++      audio.currentTime = track.startMs / 1000;
++      this.loading = false; this.ready = true;
++      await audio.play();
++      if (generation === this.generation) this.tick();
++    } catch (error) { if (generation === this.generation) this.fail(error); }
++  }
++  sync(allowAdvance) {
++    if (!this.track || !this.ready || this.loading) return;
++    const ms = this.audio.currentTime * 1000;
++    if (!withinTrack(this.track, ms)) {
++      this.onHighlight(null, null);
++      if (allowAdvance && this.track.endMs !== null && ms >= this.track.endMs) this.advance();
++      return;
++    }
++    this.onHighlight(this.track.key, activeWord(this.track, ms));
++  }
++  tick() {
++    this.cancelFrame();
++    this.sync(true);
++    if (!this.audio.paused && this.ready && !this.loading) {
++      this.frame = requestAnimationFrame(() => this.tick());
++    }
++  }
++  cancelFrame() { if (this.frame !== null) cancelAnimationFrame(this.frame); this.frame = null; }
++  advance() {
++    if (!this.ready || this.loading) return;
++    const next = this.queue[this.index + 1] ?? (this.repeat ? this.queue[0] : null);
++    if (!next) { this.stop(); return; }
++    this.index = this.queue[this.index + 1] ? this.index + 1 : 0;
++    // Adjacent intervals in the same recording keep the media clock running.
++    if (this.track.mode === 'surah' && next.mode === 'surah' && next.audioUrl === this.track.audioUrl &&
++        next.startMs === this.track.endMs && this.audio.currentTime * 1000 < next.endMs && !this.audio.ended) {
++      this.track = next; this.onTrack(next); this.sync(false); return;
++    }
++    void this.load(next);
++  }
++  fail(error) { this.stop(); this.onError(error); }
++  stop() {
++    ++this.generation; this.pendingCleanup?.(); this.ready = false; this.loading = false;
++    this.cancelFrame(); this.audio.pause(); this.track = null; this.queue = [];
++    this.onHighlight(null, null);
++  }
++  destroy() {
++    this.stop();
++    for (const [event, handler] of Object.entries(this.handlers)) this.audio.removeEventListener(event, handler);
++  }
++}
+diff --git a/frontend/recitation/recitation.css b/frontend/recitation/recitation.css
+new file mode 100644
+index 0000000..6acd193
+--- /dev/null
++++ b/frontend/recitation/recitation.css
+@@ -0,0 +1,4 @@
++/* Styles only the recitation state; keep Arabic shaping and diacritics intact. */
++.recitation-ayah-active { background: #e5f3e9; color: #173d28; border-radius: .35rem; }
++.recitation-word-active { background: #b9e7c7; color: #153e26; border-radius: .2rem; }
++.recitation-arabic { direction: rtl; font-size: 2rem; line-height: 2.3; }
+diff --git a/main.py b/main.py
+index 17542f1..5050f18 100644
+--- a/main.py
++++ b/main.py
+@@ -1,4 +1,3 @@
+-import sys
+ from pathlib import Path
+ 
+ from qul_tafsir import load_qul_quran_script
+@@ -17,10 +16,5 @@ def generate_collection():
+ 
+ 
+ if __name__ == "__main__":
+-    if len(sys.argv) > 1:
+-        # Optional compatibility with python main.py reciters/recitation.
+-        from audio.__main__ import main
+-        raise SystemExit(main())
+-
+     ayat = generate_collection()
+     print(ayat[1:1].text)
+diff --git a/requirements-audio.txt b/requirements-audio.txt
+deleted file mode 100644
+index f95e960..0000000
+--- a/requirements-audio.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-requests>=2.32,<3
+diff --git a/tests/test_audio_mp3quran.py b/tests/test_audio_mp3quran.py
+deleted file mode 100644
+index 38a7bb4..0000000
+--- a/tests/test_audio_mp3quran.py
++++ /dev/null
+@@ -1,81 +0,0 @@
+-import unittest
+-from unittest.mock import Mock
+-
+-from audio.exceptions import AudioUnavailable, ProviderError
+-from audio.providers.mp3quran import MP3QuranProvider
+-
+-
+-class MP3QuranTests(unittest.TestCase):
+-    def setUp(self):
+-        self.session = Mock()
+-        self.provider = MP3QuranProvider(self.session)
+-
+-    def response(self, rows, status=200, **extra):
+-        self.session.get.return_value = Mock(status_code=status)
+-        self.session.get.return_value.json.return_value = {"data": rows, **extra}
+-
+-    def test_catalogue(self):
+-        rows = [{"id": 3, "name": "Example tafsir", "kind": "quran"}]
+-        self.response(rows)
+-        self.assertEqual(self.provider.list_tafsirs(), rows)
+-        self.session.get.assert_called_once_with(
+-            "https://api.mp3quran.net/v4/tafsirs",
+-            params={"all": "true", "language": "ar"}, timeout=15.0)
+-
+-    def test_live_catalogue_shape(self):
+-        row = {"id": 1, "name": "الخلاصة من تفسير الطبري", "kind": "quran",
+-               "mufassir": None, "language": "ar", "item_count": 307,
+-               "links": {"self": "/v4/tafsirs/1", "items": "/v4/tafsirs/1/items"}}
+-        self.response([row, {"id": 2, "kind": "podcast"}],
+-                      meta={"count": 1, "catalogue_version": 17, "locale": "ar"},
+-                      links={"self": "/v4/tafsirs"})
+-        self.assertEqual(self.provider.list_tafsirs(), [row])
+-
+-    def test_error_message_from_api(self):
+-        self.session.get.return_value = Mock(status_code=400)
+-        self.session.get.return_value.json.return_value = {
+-            "error": {"code": "unknown_parameter", "message": "Unknown query parameter: kind",
+-                      "field": "kind"}}
+-        with self.assertRaisesRegex(ProviderError, "Unknown query parameter: kind") as err:
+-            self.provider.list_tafsirs()
+-        self.assertEqual(err.exception.status_code, 400)
+-
+-    def test_surah_selection_does_not_assert_exact_alignment(self):
+-        self.response([{"surah": 1, "position": 1, "url": "https://example.org/1.mp3"},
+-                       {"surah": 2, "position": 2, "url": "https://example.org/2.mp3"}])
+-        result = self.provider.get_items(3, 1)
+-        self.assertEqual(len(result["items"]), 1)
+-        self.assertEqual(result["items"][0]["audio_url"], "https://example.org/1.mp3")
+-        self.assertFalse(result["exact_text_match"])
+-        self.assertEqual(result["alignment"], "surah_catalogue_only")
+-
+-    def test_no_recording(self):
+-        self.response([])
+-        with self.assertRaises(AudioUnavailable):
+-            self.provider.get_items(3, 1)
+-
+-    def test_bad_url(self):
+-        self.response([{"surah": 1, "url": "javascript:alert(1)"}])
+-        with self.assertRaises(ProviderError):
+-            self.provider.get_items(3, 1)
+-
+-    def test_http_error(self):
+-        self.response([], status=404)
+-        with self.assertRaises(ProviderError) as error:
+-            self.provider.get_items(3)
+-        self.assertEqual(error.exception.status_code, 404)
+-
+-    def test_partial_catalogue(self):
+-        self.response([], links={"next": "next-page"})
+-        with self.assertRaises(ProviderError):
+-            self.provider.list_tafsirs()
+-
+-    def test_invalid_inputs(self):
+-        for args in [(0, 1), (3, 115), (True, 1)]:
+-            with self.assertRaises(ValueError):
+-                self.provider.get_items(*args)
+-        self.session.get.assert_not_called()
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
+diff --git a/tests/test_audio_qul_integration.py b/tests/test_audio_qul_integration.py
+deleted file mode 100644
+index 63e6316..0000000
+--- a/tests/test_audio_qul_integration.py
++++ /dev/null
+@@ -1,50 +0,0 @@
+-import json
+-import tempfile
+-import unittest
+-from pathlib import Path
+-from unittest.mock import Mock
+-
+-from audio import AudioService
+-from audio.models import AudioTrack
+-from qul_tafsir import load_qul_quran_script
+-
+-
+-class QulAudioIntegrationTests(unittest.TestCase):
+-    def setUp(self):
+-        self.provider = Mock()
+-        self.provider.get_ayah_audio.side_effect = lambda key, rid: AudioTrack(
+-            key, f"https://example.invalid/{rid}/{key}.mp3"
+-        )
+-        self.service = AudioService(self.provider)
+-        with tempfile.TemporaryDirectory() as directory:
+-            script = Path(directory) / "script.json"
+-            tafsir = Path(directory) / "tafsir.json"
+-            script.write_text(json.dumps({"1:1": "a", "1:2": "b"}), encoding="utf-8")
+-            tafsir.write_text(json.dumps({
+-                "1:1": {"text": "fixture", "ayah_keys": ["1:1", "1:2"]},
+-                "1:2": "1:1"
+-            }), encoding="utf-8")
+-            self.ayat = load_qul_quran_script(script)
+-            self.ayat.add_tafsir_from_qul_json(tafsir, "as-saadi")
+-
+-    def test_single_ayah(self):
+-        ayah = self.ayat["1:2"]
+-        result = self.service.get_ayah_audio(ayah.key, 1)
+-        self.assertEqual([track.ayah_key for track in result.playlist], ["1:2"])
+-        self.provider.get_ayah_audio.assert_called_once_with("1:2", 1)
+-
+-    def test_grouped_tafsir_ayahs(self):
+-        entry = self.ayat["1:2"].get_tafsir("as-saadi")
+-        self.assertIs(entry, self.ayat["1:1"].get_tafsir("as-saadi"))
+-        result = self.service.get_ayah_audio(entry.ayah_keys, 1)
+-        self.assertEqual([track.ayah_key for track in result.playlist], ["1:1", "1:2"])
+-
+-    def test_range(self):
+-        keys = [ayah.key for ayah in self.ayat["1:1", "1:2"]]
+-        result = self.service.get_ayah_audio(keys, 2)
+-        self.assertEqual(result.recitation_id, 2)
+-        self.assertEqual([track.ayah_key for track in result.playlist], keys)
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
+diff --git a/tests/test_audio_recitation.py b/tests/test_audio_recitation.py
+deleted file mode 100644
+index c3cdce9..0000000
+--- a/tests/test_audio_recitation.py
++++ /dev/null
+@@ -1,138 +0,0 @@
+-import unittest
+-from unittest.mock import Mock
+-
+-import requests
+-
+-from audio import AudioConfig, AudioService, QuranFoundationProvider
+-from audio.exceptions import AudioUnavailable, ConfigurationError, ProviderError
+-from audio.providers.quran_foundation import normalize_audio_url
+-from audio.service import validate_ayah_key
+-
+-
+-def response(data=None, status=200):
+-    r = Mock(status_code=status)
+-    r.json.return_value = data
+-    return r
+-
+-
+-def token(value="token1"):
+-    return response({"access_token": value, "expires_in": 3600})
+-
+-
+-def audio(key, url="AbdulBaset/Mujawwad/mp3/001001.mp3"):
+-    return response({"audio_files": [{"verse_key": key, "url": url}]})
+-
+-
+-class AudioTests(unittest.TestCase):
+-    def setUp(self):
+-        self.session = Mock()
+-        self.config = AudioConfig("test-id", "test-secret")
+-        self.provider = QuranFoundationProvider(self.config, self.session)
+-        self.service = AudioService(self.provider)
+-
+-    def test_reciters(self):
+-        self.session.request.side_effect = [token(), response({"recitations": [
+-            {"id": 1, "reciter_name": "AbdulBaset", "style": "Mujawwad",
+-             "translated_name": {"name": "Abdul Basit"}},
+-            {"id": 2, "reciter_name": "Another", "style": None}]})]
+-        result = self.service.list_reciters("ar")
+-        self.assertEqual([r.recitation_id for r in result], [1, 2])
+-        self.assertEqual(result[0].display_name, "Abdul Basit")
+-        self.assertEqual(result[1].display_name, "Another")
+-        calls = self.session.request.call_args_list
+-        self.assertEqual(calls[0].kwargs["data"]["scope"], "content.audio.read")
+-        self.assertEqual(calls[0].kwargs["auth"], ("test-id", "test-secret"))
+-        self.assertEqual(calls[1].kwargs["params"], {"language": "ar"})
+-        self.assertEqual(calls[1].kwargs["headers"]["x-auth-token"], "token1")
+-
+-    def test_payload_playlist_order_and_duplicate(self):
+-        self.session.request.side_effect = [token(), audio("2:255", "https://verses.quran.foundation/example.mp3"), audio("1:1")]
+-        result = self.service.from_payload({"ayah_keys": ["2:255", "1:1", "2:255"], "source_arabic": "ignored"}, 1).to_dict()
+-        self.assertEqual([t["ayah_key"] for t in result["playlist"]], ["2:255", "1:1", "2:255"])
+-        self.assertEqual(self.session.request.call_count, 3)
+-        self.assertFalse(result["synthetic"])
+-        self.assertEqual(result["playlist"][1]["audio_url"], "https://verses.quran.foundation/AbdulBaset/Mujawwad/mp3/001001.mp3")
+-        self.assertTrue(self.session.request.call_args_list[1].args[1].endswith("/recitations/1/by_ayah/2:255"))
+-
+-    def test_invalid_ayahs(self):
+-        for key in ("0:1", "115:1", "1:8", "2:287", "01:1", "1:0", "../1", None):
+-            with self.subTest(key=key), self.assertRaises(ValueError):
+-                self.service.get_ayah_audio(["1:1", key], 1)
+-        self.session.request.assert_not_called()
+-        self.assertEqual(validate_ayah_key("114:6"), "114:6")
+-
+-    def test_invalid_inputs(self):
+-        for rid in (True, 0, -1, "1"):
+-            with self.assertRaises(ValueError):
+-                self.service.get_ayah_audio("1:1", rid)
+-        for keys in ([], None, {}):
+-            with self.assertRaises(ValueError):
+-                self.service.get_ayah_audio(keys, 1)
+-        with self.assertRaises(ValueError):
+-            self.service.from_payload({}, 1)
+-        self.session.request.assert_not_called()
+-
+-    def test_refresh_once(self):
+-        self.session.request.side_effect = [token(), response(status=401), token("token2"), audio("1:1")]
+-        self.service.get_ayah_audio("1:1", 1)
+-        self.assertEqual(self.session.request.call_count, 4)
+-        self.assertEqual(self.session.request.call_args.kwargs["headers"]["x-auth-token"], "token2")
+-
+-    def test_second_401_fails(self):
+-        self.session.request.side_effect = [token(), response(status=401), token("token2"), response(status=401)]
+-        with self.assertRaises(ProviderError) as ctx:
+-            self.service.get_ayah_audio("1:1", 1)
+-        self.assertEqual(ctx.exception.status_code, 401)
+-        self.assertEqual(self.session.request.call_count, 4)
+-
+-    def test_expired_token(self):
+-        self.session.request.side_effect = [token(), audio("1:1"), token("token2"), audio("1:2")]
+-        self.service.get_ayah_audio("1:1", 1)
+-        self.provider._expires = 0
+-        self.service.get_ayah_audio("1:2", 1)
+-        self.assertEqual(self.session.request.call_count, 4)
+-
+-    def test_mismatched_verse(self):
+-        self.session.request.side_effect = [token(), audio("1:2")]
+-        with self.assertRaises(AudioUnavailable):
+-            self.service.get_ayah_audio("1:1", 1)
+-
+-    def test_missing_audio(self):
+-        self.session.request.side_effect = [token(), response({"audio_files": []})]
+-        with self.assertRaises(AudioUnavailable):
+-            self.service.get_ayah_audio("1:1", 1)
+-
+-    def test_malformed_response(self):
+-        self.session.request.side_effect = [token(), response({"wrong": []})]
+-        with self.assertRaises(ProviderError):
+-            self.service.get_ayah_audio("1:1", 1)
+-
+-    def test_http_error(self):
+-        self.session.request.side_effect = [token(), response(status=403)]
+-        with self.assertRaises(ProviderError) as ctx:
+-            self.service.get_ayah_audio("1:1", 1)
+-        self.assertEqual(ctx.exception.status_code, 403)
+-        self.assertEqual(self.session.request.call_count, 2)
+-
+-    def test_timeout(self):
+-        self.session.request.side_effect = requests.Timeout()
+-        with self.assertRaises(ProviderError):
+-            self.service.get_ayah_audio("1:1", 1)
+-
+-    def test_urls(self):
+-        self.assertEqual(normalize_audio_url("/sample.mp3"), "https://verses.quran.foundation/sample.mp3")
+-        for url in (None, "", "javascript:alert(1)", "http://example.com/file.mp3", "https://user:password@example.com/a"):
+-            with self.subTest(url=url), self.assertRaises(ProviderError):
+-                normalize_audio_url(url)
+-
+-    def test_configuration(self):
+-        config = AudioConfig("id", "hidden-secret", "production", "content")
+-        self.assertEqual(config.auth_url, "https://oauth2.quran.foundation/oauth2/token")
+-        self.assertEqual(config.api_url, "https://apis.quran.foundation/content/api/v4")
+-        self.assertNotIn("hidden-secret", repr(config))
+-        with self.assertRaises(ConfigurationError):
+-            AudioConfig("", "")
+-
+-
+-if __name__ == "__main__":
+-    unittest.main()
+diff --git a/tests/test_recitation.mjs b/tests/test_recitation.mjs
+new file mode 100644
+index 0000000..d77c0c1
+--- /dev/null
++++ b/tests/test_recitation.mjs
+@@ -0,0 +1,83 @@
++// Tests the QUL data contract and clock-based word selection without live media.
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {makeTrack, activeWord, withinTrack, canHighlightWords} from '../frontend/recitation/data.mjs';
++const resolveAudio = url => '/media/' + url.split('/').at(-1);
++const audio_url = 'https://example.invalid/001001.mp3';
++const ayahs = {'1:1': {audio_url, surah_number: 1, ayah_number: 1, segments: [[1,0,1000],[2,1100,2000]]}};
++const surahs = {'1': {audio_url, surah_number: 1}};
++const segments = {'1:2': {timestamp_from: 3000, timestamp_to: 6000, segments: [[1,3100,4000],[2,4100,5900]]}};
++test('ayah-relative timing and gaps', () => {
++  const track = makeTrack({mode:'ayah',ayahs,resolveAudio},'1:1');
++  assert.equal(track.audioUrl,'/media/001001.mp3');
++  assert.equal(track.endMs,null);
++  assert.equal(activeWord(track,999),1);
++  assert.equal(activeWord(track,1000),null);
++  assert.equal(activeWord(track,1100),2);
++  assert.equal(canHighlightWords(track,[1,2]),true);
++  assert.equal(canHighlightWords(track,[1,2,3]),false);
++});
++test('surah times stay absolute', () => {
++  const track = makeTrack({mode:'surah',surahs,segments,resolveAudio},'1:2');
++  assert.equal(track.startMs,3000);
++  assert.equal(activeWord(track,3100),1);
++  assert.equal(activeWord(track,100),null);
++  assert.equal(withinTrack(track,5999),true);
++  assert.equal(withinTrack(track,6000),false);
++});
++test('missing/overlapping timing falls back to audio only', () => {
++  for (const timing of [undefined, [[1,0,500],[2,400,900]], [[1,0,-1]]]) {
++    const track = makeTrack({mode:'ayah',ayahs:{'1:1':{audio_url,segments:timing}},resolveAudio},'1:1');
++    assert.deepEqual(track.words,[]);
++    assert.equal(activeWord(track,100),null);
++  }
++});
++test('missing media, invalid identity and bounds fail', () => {
++  assert.throws(()=>makeTrack({mode:'ayah',ayahs,resolveAudio},'1:2'));
++  assert.throws(()=>makeTrack({mode:'ayah',ayahs,resolveAudio},'0:1'));
++  assert.throws(()=>makeTrack({mode:'surah',surahs,segments:{'1:2':{timestamp_from:10,timestamp_to:5}},resolveAudio},'1:2'));
++  assert.throws(()=>makeTrack({mode:'ayah',ayahs:{'1:1':{audio_url,ayah_number:2}},resolveAudio},'1:1'));
++});
++
++import {RecitationPlayer} from '../frontend/recitation/player.mjs';
++class FakeAudio extends EventTarget {
++  readyState=1; duration=10; paused=true; currentTime=0; src=''; ended=false;
++  getAttribute() { return this.src; }
++  load() {}
++  pause() { this.paused=true; this.dispatchEvent(new Event('pause')); }
++  async play() { this.paused=false; }
++}
++globalThis.requestAnimationFrame = () => 1;
++globalThis.cancelAnimationFrame = () => {};
++test('player seeks on media clock, advances contiguous surah intervals, then stops', async () => {
++  const audio = new FakeAudio();
++  const states = [];
++  const player = new RecitationPlayer(audio, {onHighlight: (...args)=>states.push(args)});
++  const first = {key:'1:1',mode:'surah',audioUrl:'/media/001.mp3',startMs:1000,endMs:3000,words:[{position:1,fromMs:1000,toMs:2000}]};
++  const second = {key:'1:2',mode:'surah',audioUrl:first.audioUrl,startMs:3000,endMs:5000,words:[{position:1,fromMs:3000,toMs:4000}]};
++  await player.play([first,second]);
++  assert.equal(audio.currentTime,1);
++  assert.deepEqual(states.at(-1),['1:1',1]);
++  audio.currentTime=3.1; audio.dispatchEvent(new Event('timeupdate'));
++  assert.equal(player.track.key,'1:2');
++  assert.equal(audio.currentTime,3.1);
++  assert.deepEqual(states.at(-1),['1:2',1]);
++  audio.currentTime=5; audio.dispatchEvent(new Event('timeupdate'));
++  assert.equal(audio.paused,true);
++  assert.equal(player.track,null);
++  assert.deepEqual(states.at(-1),[null,null]);
++  player.destroy();
++});
++test('repeat restarts individual ayah and destroy clears state', async () => {
++  const audio = new FakeAudio();
++  const player = new RecitationPlayer(audio);
++  const track = makeTrack({mode:'ayah',ayahs,resolveAudio},'1:1');
++  await player.play([track],{repeat:true});
++  audio.currentTime=10; audio.dispatchEvent(new Event('ended'));
++  await Promise.resolve();
++  assert.equal(audio.currentTime,0);
++  assert.equal(player.track.key,'1:1');
++  player.destroy();
++  assert.equal(player.track,null);
++  assert.equal(audio.paused,true);
++});
